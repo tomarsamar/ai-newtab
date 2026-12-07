@@ -113,13 +113,24 @@ export function readDoc(scriptUrl: string, section?: string): Promise<DocScriptR
   return call(url, { method: "GET" });
 }
 
-/** What the user pastes into the doc's Apps Script editor. */
+/** The ID in a Google Doc link (docs.google.com/document/d/<id>/...), or null. */
+export function docIdFromLink(link: string): string | null {
+  const match = link.trim().match(/\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
+  return match ? match[1] : null;
+}
+
+/** The script for the user to paste, with their doc's ID filled in. */
+export function docAppsScript(docId: string): string {
+  return DOC_APPS_SCRIPT.replace("__DOC_ID__", docId);
+}
+
+/** What the user pastes into the doc's Apps Script editor (see docAppsScript). */
 export const DOC_APPS_SCRIPT = `// AI Homepage doc writer. Paste into Extensions > Apps Script of your Google Doc,
 // then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
 
 function doPost(e) {
   var data = JSON.parse(e.postData.contents);
-  var body = DocumentApp.getActiveDocument().getBody();
+  var body = getDoc().getBody();
 
   if (data.action === 'addWatchlist') {
     var title = String(data.title || '').trim();
@@ -153,14 +164,14 @@ function doPost(e) {
 
 // ?section=Name returns only that section's bullets; no parameter returns the whole doc.
 function doGet(e) {
-  var body = DocumentApp.getActiveDocument().getBody();
+  var body = getDoc().getBody();
   var section = e && e.parameter && e.parameter.section ? String(e.parameter.section).trim() : '';
   if (section) {
     var range = sectionRange(body, section);
     var bullets = [];
     if (range) {
       for (var i = range.start + 1; i < range.end; i++) {
-        var t = body.getChild(i).asText().getText().trim();
+        var t = textOf(body.getChild(i)).trim();
         if (t) bullets.push(t);
       }
     }
@@ -178,7 +189,7 @@ function sectionRange(body, section) {
   var n = body.getNumChildren();
   for (var i = 0; i < n; i++) {
     var el = body.getChild(i);
-    if (isHeading(el) && el.asText().getText().trim().toLowerCase() === section.toLowerCase()) {
+    if (isHeading(el) && textOf(el).trim().toLowerCase() === section.toLowerCase()) {
       var end = n;
       for (var j = i + 1; j < n; j++) {
         if (isHeading(body.getChild(j))) { end = j; break; }
@@ -195,9 +206,9 @@ function removeFromSection(body, section, text) {
   if (!range) return false;
   for (var i = range.start + 1; i < range.end; i++) {
     var el = body.getChild(i);
-    if (el.asText().getText().trim() === text) {
+    if (textOf(el).trim() === text) {
       // A doc can't lose its last paragraph; blank it instead.
-      if (i === body.getNumChildren() - 1) el.asText().setText('');
+      if (i === body.getNumChildren() - 1) el.editAsText().setText('');
       else body.removeChild(el);
       return true;
     }
@@ -219,6 +230,26 @@ function appendToSection(body, section, text) {
     item = body.insertListItem(range.end, text);
   }
   return item.setGlyphType(DocumentApp.GlyphType.BULLET);
+}
+
+// The doc's ID: the part of its link between /d/ and /edit.
+var DOC_ID = '__DOC_ID__';
+
+// A bound script's web app may not have an "active" document, so fall back to the ID.
+function getDoc() {
+  try {
+    var active = DocumentApp.getActiveDocument();
+    if (active) return active;
+  } catch (err) {}
+  return DocumentApp.openById(DOC_ID);
+}
+
+// Plain text of a body child; Element.asText() is a cast and throws on paragraphs.
+function textOf(el) {
+  var type = el.getType();
+  if (type === DocumentApp.ElementType.PARAGRAPH) return el.asParagraph().getText();
+  if (type === DocumentApp.ElementType.LIST_ITEM) return el.asListItem().getText();
+  return '';
 }
 
 function isHeading(el) {
