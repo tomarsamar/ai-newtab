@@ -77,7 +77,7 @@ function pageSummary(html: string): string {
     .replace(/&nbsp;/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const detail = body && body !== title ? body.slice(0, 160) : "";
+  const detail = body && body !== title ? body.slice(0, 300) : "";
   return [title, detail].filter(Boolean).join(": ");
 }
 
@@ -85,30 +85,45 @@ const REDEPLOY_HINT =
   "In the doc's Apps Script: Deploy → Manage deployments → pencil icon → set Who has access to 'Anyone' " +
   "(not 'Anyone with Google account'), Version 'New version', Deploy, and paste the /exec URL into Settings again.";
 
+/** Google's Drive "Access denied / You need access" page: an unauthorized script, or an ID it can't open. */
+const NEED_ACCESS_HINT =
+  "Google won't run the web app at that URL. Usually the script was never authorized: in Apps Script pick doGet, " +
+  "press Run once and allow access (Advanced → Go to the project if it warns), then Deploy → New deployment. " +
+  "Otherwise the URL may not be the current deployment's: copy it again from Deploy → Manage deployments. " +
+  "To check, open the URL in an Incognito window: it should show {\"ok\":true,...}.";
+
+function isAccessFailure(res: Response): boolean {
+  return res.status === 401 || res.status === 403 || hostOf(res.url) === "accounts.google.com";
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return ""; // res.url can be empty for opaque responses.
+  }
+}
+
 /** Turn a failed response into an error that says what to do about it. */
-function explain(res: Response, text: string): Error {
+function explain(res: Response, text: string): string {
   const page = pageSummary(text);
   const seen = page ? ` Google said: "${page}".` : "";
-  let host = "";
-  try {
-    host = new URL(res.url).hostname;
-  } catch {
-    // res.url can be empty for opaque responses.
-  }
+  const host = hostOf(res.url);
   if (host === "accounts.google.com") {
-    return new Error(`Google asked for a sign-in instead of running the script.${seen} ${REDEPLOY_HINT}`);
+    return `Google asked for a sign-in instead of running the script.${seen} ${REDEPLOY_HINT}`;
   }
   if (res.status === 401 || res.status === 403) {
-    return new Error(`Google refused to run the doc script (${res.status}).${seen} ${REDEPLOY_HINT}`);
+    const hint = /you need access|access denied/i.test(page) ? NEED_ACCESS_HINT : REDEPLOY_HINT;
+    return `Google refused to run the doc script (${res.status}${host ? ` from ${host}` : ""}).${seen} ${hint}`;
   }
   if (res.status === 404) {
-    return new Error(`No web app at that URL (404). The deployment may have been archived; copy the current /exec URL from Deploy → Manage deployments.`);
+    return `No web app at that URL (404). The deployment may have been archived; copy the current /exec URL from Deploy → Manage deployments.`;
   }
   if (res.ok) {
     // 200 with HTML: usually the script threw (Apps Script shows the error as a page).
-    return new Error(`The doc script didn't return JSON.${seen} Check that the whole script was pasted and saved, then deploy a new version.`);
+    return `The doc script didn't return JSON.${seen} Check that the whole script was pasted and saved, then deploy a new version.`;
   }
-  return new Error(`The doc script answered ${res.status}.${seen}`);
+  return `The doc script answered ${res.status}.${seen}`;
 }
 
 async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResult> {
@@ -116,21 +131,19 @@ async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResu
   // with a 302 to script.googleusercontent.com, which fetch follows as a GET.
   // First without cookies, which is all an "Anyone" deployment needs and avoids
   // Google picking the wrong account when several are signed in.
-  let res = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "omit" });
-  let text = await res.text();
-  if (res.status === 401 || res.status === 403 || new URL(res.url || scriptUrl).hostname === "accounts.google.com") {
-    // Refused before doPost ran, so retrying can't write twice. With the
-    // user's own Google sign-in, a deployment limited to their account (or to
-    // signed-in users) still works.
-    const retry = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "include" });
-    const retryText = await retry.text();
-    if (retry.ok && looksLikeJson(retryText)) {
-      res = retry;
-      text = retryText;
-    }
-  }
-  if (!res.ok || !looksLikeJson(text)) throw explain(res, text);
-  return JSON.parse(text) as DocScriptResult;
+  const res = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "omit" });
+  const text = await res.text();
+  if (res.ok && looksLikeJson(text)) return JSON.parse(text) as DocScriptResult;
+  if (!isAccessFailure(res)) throw new Error(explain(res, text));
+
+  // Refused before doPost ran, so retrying can't write twice. With the user's
+  // own Google sign-in, a deployment limited to their account still works.
+  const retry = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "include" });
+  const retryText = await retry.text();
+  if (retry.ok && looksLikeJson(retryText)) return JSON.parse(retryText) as DocScriptResult;
+  // Signed in, Google got further (e.g. the script itself failed): that's the error to show.
+  if (!isAccessFailure(retry)) throw new Error(explain(retry, retryText));
+  throw new Error(`${explain(res, text)} (It failed with your Google sign-in too.)`);
 }
 
 function looksLikeJson(text: string): boolean {
