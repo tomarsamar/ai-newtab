@@ -20,6 +20,8 @@ export const KEYS = {
   blockedSites: "blockedSites",
   model: "model",
   autoRebuild: "autoRebuild",
+  /** Apps Script web app URL that reads and writes the user's Google Doc (lib/watchlist.ts). */
+  docScriptUrl: "docScriptUrl",
   /** ISO timestamp of the last auto-build *attempted* (success or not). */
   lastAutoBuildAttempt: "lastAutoBuildAttempt",
   /** Throttled mirror of the live build state, for tabs that open while the worker sleeps. */
@@ -40,6 +42,8 @@ export interface Settings {
   model: HomepageModel;
   /** Unset means on — auto-rebuild is opt-out. */
   autoRebuild: boolean;
+  /** Empty until the user deploys the doc script (Settings → Google Doc). */
+  docScriptUrl: string;
 }
 
 /** The `KVStore` agent-core persists its agent/environment/session IDs through. */
@@ -63,6 +67,7 @@ export async function loadSettings(): Promise<Settings> {
     KEYS.blockedSites,
     KEYS.model,
     KEYS.autoRebuild,
+    KEYS.docScriptUrl,
   ]);
   const model = s[KEYS.model] as string | undefined;
   return {
@@ -72,10 +77,11 @@ export async function loadSettings(): Promise<Settings> {
     // Fall back if a stored model is no longer offered.
     model: MODEL_CHOICES.find((m) => m.id === model)?.id ?? DEFAULT_MODEL,
     autoRebuild: s[KEYS.autoRebuild] !== false,
+    docScriptUrl: (s[KEYS.docScriptUrl] as string | undefined) ?? "",
   };
 }
 
-export async function saveSetting<K extends "apiKey" | "systemPrompt" | "blockedSites" | "model" | "autoRebuild">(
+export async function saveSetting<K extends "apiKey" | "systemPrompt" | "blockedSites" | "model" | "autoRebuild" | "docScriptUrl">(
   key: K,
   value: Settings[K],
 ): Promise<void> {
