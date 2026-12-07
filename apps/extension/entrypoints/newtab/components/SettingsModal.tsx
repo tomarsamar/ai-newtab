@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MODEL_CHOICES, normalizeBlockList, type HomepageModel } from "@homepage/agent-core";
+import { docAppsScript, docIdFromLink, looksLikeDocScriptUrl } from "@/lib/watchlist";
 import { looksLikeApiKey, maskApiKey } from "./ApiKeySetup";
 import { btn } from "./ui";
 
@@ -7,6 +8,7 @@ export function SettingsModal({
   initialPrompt,
   blockedSites,
   apiKey,
+  docScriptUrl,
   model,
   onChangeModel,
   autoRebuild,
@@ -17,19 +19,31 @@ export function SettingsModal({
   initialPrompt: string;
   blockedSites: string[];
   apiKey: string;
+  docScriptUrl: string;
   model: HomepageModel;
   onChangeModel: (next: HomepageModel) => void;
   autoRebuild: boolean;
   onToggleAutoRebuild: (next: boolean) => void;
   onClose: () => void;
   /** `newApiKey` is set only when the user entered a replacement key. */
-  onSave: (prompt: string, blockedSites: string[], newApiKey?: string) => void;
+  onSave: (prompt: string, blockedSites: string[], docScriptUrl: string, newApiKey?: string) => void;
 }) {
   const [draft, setDraft] = useState(initialPrompt);
   const [blockedDraft, setBlockedDraft] = useState(blockedSites.join("\n"));
   const [keyDraft, setKeyDraft] = useState("");
   const keyEntered = keyDraft.trim() !== "";
   const keyInvalid = keyEntered && !looksLikeApiKey(keyDraft);
+  const [docUrlDraft, setDocUrlDraft] = useState(docScriptUrl);
+  const docUrlInvalid = docUrlDraft.trim() !== "" && !looksLikeDocScriptUrl(docUrlDraft);
+  const [copied, setCopied] = useState(false);
+  const [docLink, setDocLink] = useState("");
+  const docId = docIdFromLink(docLink);
+  const copyScript = async () => {
+    if (!docId) return;
+    await navigator.clipboard.writeText(docAppsScript(docId));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <div
@@ -112,6 +126,58 @@ export function SettingsModal({
           Chrome is open between 5am and noon), so your next tab shows a fresh one (uses your API key).
         </p>
         <label style={{ display: "block", marginTop: 16, color: "#333", fontSize: 14 }}>
+          Google Doc (watchlist) script URL
+          <input
+            type="url"
+            value={docUrlDraft}
+            onChange={(e) => setDocUrlDraft(e.target.value)}
+            placeholder="https://script.google.com/macros/s/.../exec"
+            autoComplete="off"
+            aria-describedby="doc-script-help"
+            style={{ width: "100%", boxSizing: "border-box", marginTop: 8, padding: 10, fontSize: 14, borderRadius: 4, border: `1px solid ${docUrlInvalid ? "#c0392b" : "#ddd"}`, fontFamily: "ui-monospace, monospace" }}
+          />
+        </label>
+        <div id="doc-script-help" style={{ color: docUrlInvalid ? "#c0392b" : "#888", fontSize: 12, margin: "6px 0 0", lineHeight: 1.5 }}>
+          {docUrlInvalid ? (
+            "That isn't an Apps Script web app URL. It looks like https://script.google.com/macros/s/…/exec"
+          ) : (
+            <>
+              Lets &quot;Add to watchlist&quot; write straight into your Google Doc. Google doesn&apos;t allow
+              writing to a doc without signing in, even a public one, so a tiny script in the doc does it for you.
+            </>
+          )}
+          <details style={{ marginTop: 6, color: "#555" }}>
+            <summary style={{ cursor: "pointer" }}>One-time setup (2 minutes)</summary>
+            <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              <li>
+                Paste your doc&apos;s link here:
+                <input
+                  type="url"
+                  value={docLink}
+                  onChange={(e) => setDocLink(e.target.value)}
+                  placeholder="https://docs.google.com/document/d/.../edit"
+                  style={{ width: "100%", boxSizing: "border-box", margin: "4px 0", padding: 6, fontSize: 12, borderRadius: 4, border: "1px solid #ddd" }}
+                />
+              </li>
+              <li>
+                Copy the script, made for that doc:{" "}
+                <button
+                  type="button"
+                  onClick={copyScript}
+                  disabled={!docId}
+                  style={{ fontSize: 12, padding: "2px 8px", cursor: docId ? "pointer" : "not-allowed" }}
+                >
+                  {copied ? "Copied ✓" : "Copy script"}
+                </button>
+              </li>
+              <li>In the doc, open Extensions → Apps Script and replace the code there with it.</li>
+              <li>Save, then Deploy → New deployment → type Web app.</li>
+              <li>Set Execute as: Me, and Who has access: Anyone. Deploy and allow access when Google asks.</li>
+              <li>Copy the Web app URL (ends in /exec) and paste it above.</li>
+            </ol>
+          </details>
+        </div>
+        <label style={{ display: "block", marginTop: 16, color: "#333", fontSize: 14 }}>
           Anthropic API key{" "}
           <span style={{ color: "#888", fontFamily: "ui-monospace, monospace" }}>({maskApiKey(apiKey)})</span>
           <input
@@ -138,10 +204,15 @@ export function SettingsModal({
           </button>
           <button
             onClick={() =>
-              onSave(draft, normalizeBlockList(blockedDraft.split("\n")), keyEntered ? keyDraft.trim() : undefined)
+              onSave(
+                draft,
+                normalizeBlockList(blockedDraft.split("\n")),
+                docUrlDraft.trim(),
+                keyEntered ? keyDraft.trim() : undefined,
+              )
             }
-            disabled={keyInvalid}
-            style={{ ...btn, opacity: keyInvalid ? 0.5 : 1 }}
+            disabled={keyInvalid || docUrlInvalid}
+            style={{ ...btn, opacity: keyInvalid || docUrlInvalid ? 0.5 : 1 }}
           >
             Save &amp; rebuild
           </button>

@@ -17,6 +17,9 @@ export default function App() {
   const [blockedSites, setBlockedSites] = useState<string[]>(DEFAULT_BLOCKED_SITES);
   const [model, setModel] = useState<HomepageModel>(DEFAULT_MODEL);
   const [autoRebuild, setAutoRebuild] = useState(true);
+  const [docScriptUrl, setDocScriptUrl] = useState("");
+  /** A short-lived message from the homepage (e.g. "Added to your watchlist"). */
+  const [notice, setNotice] = useState<{ message: string; kind: "ok" | "error" } | null>(null);
   /** Transpiled homepage, ready for Sandpack. */
   const [renderedCode, setRenderedCode] = useState<string | null>(null);
   /** A session left mid-flight, offered as "Resume interrupted build". */
@@ -49,6 +52,7 @@ export default function App() {
         setBlockedSites(settings.blockedSites);
         setModel(settings.model);
         setAutoRebuild(settings.autoRebuild);
+        setDocScriptUrl(settings.docScriptUrl);
         setResumable(activeSession ?? null);
         if (homepage?.code) setRenderedCode(toRenderable(homepage.code));
       } finally {
@@ -63,24 +67,37 @@ export default function App() {
   }, []);
 
   const savePrompt = useCallback(
-    async (prompt: string, sites: string[], newApiKey?: string) => {
+    async (prompt: string, sites: string[], docUrl: string, newApiKey?: string) => {
+      const onlyDocChanged = prompt === systemPrompt && sites.join("\n") === blockedSites.join("\n") && !newApiKey;
       await Promise.all([
         saveSetting("systemPrompt", prompt),
         saveSetting("blockedSites", sites),
+        saveSetting("docScriptUrl", docUrl),
         newApiKey ? replaceApiKey(newApiKey) : undefined,
       ]);
       if (newApiKey) {
         setApiKey(newApiKey);
         setResumable(null);
       }
+      setDocScriptUrl(docUrl);
+      setShowSettings(false);
+      // The doc script is read when a button is pressed, so connecting it
+      // needs no rebuild.
+      if (onlyDocChanged) return;
       setBlockedSites(sites);
       setSystemPrompt(prompt);
-      setShowSettings(false);
       setRenderedCode(null);
       build();
     },
-    [build],
+    [build, systemPrompt, blockedSites],
   );
+
+  const showNotice = useCallback((message: string, kind: "ok" | "error") => setNotice({ message, kind }), []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), notice.kind === "error" ? 8000 : 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // These persist immediately; the worker reads them on its next heartbeat or build.
   const changeModel = useCallback(async (next: HomepageModel) => {
@@ -204,13 +221,41 @@ export default function App() {
         </div>
       )}
 
-      <HomepagePreview code={renderedCode} />
+      <HomepagePreview code={renderedCode} onNotice={showNotice} />
+
+      {notice && (
+        <div
+          role="status"
+          onClick={() => {
+            if (notice.kind === "error" && /Settings/.test(notice.message)) setShowSettings(true);
+            setNotice(null);
+          }}
+          style={{
+            position: "fixed",
+            bottom: 24,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 1001,
+            maxWidth: "80vw",
+            padding: "10px 16px",
+            borderRadius: 6,
+            fontFamily: "system-ui",
+            fontSize: 14,
+            cursor: "pointer",
+            boxShadow: "0 4px 16px rgba(0,0,0,0.2)",
+            ...(notice.kind === "ok" ? { background: "#1e7e34", color: "white" } : errorBox),
+          }}
+        >
+          {notice.message}
+        </div>
+      )}
 
       {showSettings && (
         <SettingsModal
           initialPrompt={systemPrompt}
           blockedSites={blockedSites}
           apiKey={apiKey}
+          docScriptUrl={docScriptUrl}
           model={model}
           onChangeModel={changeModel}
           autoRebuild={autoRebuild}
