@@ -164,6 +164,15 @@ export function SettingsModal({
             >
               Test connection
             </button>
+            <a
+              href={docUrlDraft.trim()}
+              target="_blank"
+              rel="noreferrer"
+              style={{ flexShrink: 0, lineHeight: "22px" }}
+              title="Opens the saved URL. It should show {&quot;ok&quot;:true,...}"
+            >
+              Open URL
+            </a>
             {docTest && (
               <span role="status" style={{ color: docTest.state === "error" ? "#c0392b" : docTest.state === "ok" ? "#1e7e34" : "#555", lineHeight: 1.5 }}>
                 {docTest.message}
