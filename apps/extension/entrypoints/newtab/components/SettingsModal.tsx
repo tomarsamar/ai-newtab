@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MODEL_CHOICES, normalizeBlockList, type HomepageModel } from "@homepage/agent-core";
-import { docAppsScript, docIdFromLink, looksLikeDocScriptUrl } from "@/lib/watchlist";
+import { docAppsScript, docIdFromLink, looksLikeDocScriptUrl, readDoc } from "@/lib/watchlist";
 import { looksLikeApiKey, maskApiKey } from "./ApiKeySetup";
 import { btn } from "./ui";
 
@@ -35,6 +35,20 @@ export function SettingsModal({
   const keyInvalid = keyEntered && !looksLikeApiKey(keyDraft);
   const [docUrlDraft, setDocUrlDraft] = useState(docScriptUrl);
   const docUrlInvalid = docUrlDraft.trim() !== "" && !looksLikeDocScriptUrl(docUrlDraft);
+  const [docTest, setDocTest] = useState<{ state: "running" | "ok" | "error"; message: string } | null>(null);
+  const testDocScript = async () => {
+    setDocTest({ state: "running", message: "Testing…" });
+    try {
+      const result = await readDoc(docUrlDraft.trim());
+      setDocTest(
+        result.ok
+          ? { state: "ok", message: `Connected. The doc has ${result.items?.length ?? 0} non-empty lines.` }
+          : { state: "error", message: result.error ?? "The script answered but reported an error." },
+      );
+    } catch (error) {
+      setDocTest({ state: "error", message: error instanceof Error ? error.message : String(error) });
+    }
+  };
   const [copied, setCopied] = useState(false);
   const [docLink, setDocLink] = useState("");
   const docId = docIdFromLink(docLink);
@@ -130,13 +144,33 @@ export function SettingsModal({
           <input
             type="url"
             value={docUrlDraft}
-            onChange={(e) => setDocUrlDraft(e.target.value)}
+            onChange={(e) => {
+              setDocUrlDraft(e.target.value);
+              setDocTest(null);
+            }}
             placeholder="https://script.google.com/macros/s/.../exec"
             autoComplete="off"
             aria-describedby="doc-script-help"
             style={{ width: "100%", boxSizing: "border-box", marginTop: 8, padding: 10, fontSize: 14, borderRadius: 4, border: `1px solid ${docUrlInvalid ? "#c0392b" : "#ddd"}`, fontFamily: "ui-monospace, monospace" }}
           />
         </label>
+        {docUrlDraft.trim() !== "" && !docUrlInvalid && (
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 6, fontSize: 12 }}>
+            <button
+              type="button"
+              onClick={testDocScript}
+              disabled={docTest?.state === "running"}
+              style={{ fontSize: 12, padding: "2px 8px", cursor: "pointer", flexShrink: 0 }}
+            >
+              Test connection
+            </button>
+            {docTest && (
+              <span role="status" style={{ color: docTest.state === "error" ? "#c0392b" : docTest.state === "ok" ? "#1e7e34" : "#555", lineHeight: 1.5 }}>
+                {docTest.message}
+              </span>
+            )}
+          </div>
+        )}
         <div id="doc-script-help" style={{ color: docUrlInvalid ? "#c0392b" : "#888", fontSize: 12, margin: "6px 0 0", lineHeight: 1.5 }}>
           {docUrlInvalid ? (
             "That isn't an Apps Script web app URL. It looks like https://script.google.com/macros/s/…/exec"
