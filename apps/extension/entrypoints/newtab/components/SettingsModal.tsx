@@ -214,8 +214,13 @@ export function SettingsModal({
                 </button>
               </li>
               <li>In the doc, open Extensions → Apps Script and replace the code there with it.</li>
-              <li>Save, then Deploy → New deployment → type Web app.</li>
-              <li>Set Execute as: Me, and Who has access: Anyone. Deploy and allow access when Google asks.</li>
+              <li>
+                Save, pick <b>doGet</b> in the function menu and press Run once. Allow access when Google asks (if it
+                says the app isn&apos;t verified: Advanced → Go to the project). Skipping this leaves the web app answering
+                &quot;You need access&quot;.
+              </li>
+              <li>Deploy → New deployment → type Web app.</li>
+              <li>Set Execute as: Me, and Who has access: Anyone, then Deploy.</li>
               <li>Copy the Web app URL (ends in /exec) and paste it above.</li>
             </ol>
           </details>

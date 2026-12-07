@@ -85,10 +85,11 @@ const REDEPLOY_HINT =
   "In the doc's Apps Script: Deploy → Manage deployments → pencil icon → set Who has access to 'Anyone' " +
   "(not 'Anyone with Google account'), Version 'New version', Deploy, and paste the /exec URL into Settings again.";
 
-/** Google's Drive "Access denied / You need access" page: it shows the same page for an ID that doesn't exist. */
+/** Google's Drive "Access denied / You need access" page: an unauthorized script, or an ID it can't open. */
 const NEED_ACCESS_HINT =
-  "Google can't find a web app it will run at that URL. Most often the URL in Settings isn't the current deployment's: " +
-  "in Apps Script open Deploy → Manage deployments, press Copy under Web app URL, and paste it into Settings again. " +
+  "Google won't run the web app at that URL. Usually the script was never authorized: in Apps Script pick doGet, " +
+  "press Run once and allow access (Advanced → Go to the project if it warns), then Deploy → New deployment. " +
+  "Otherwise the URL may not be the current deployment's: copy it again from Deploy → Manage deployments. " +
   "To check, open the URL in an Incognito window: it should show {\"ok\":true,...}.";
 
 function isAccessFailure(res: Response): boolean {
