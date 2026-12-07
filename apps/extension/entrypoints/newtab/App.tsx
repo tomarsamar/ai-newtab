@@ -5,6 +5,7 @@ import { KEYS, extensionStore, loadHomepage, loadSettings, replaceApiKey, saveSe
 import { toRenderable } from "@/lib/transpile";
 import { ApiKeySetup } from "./components/ApiKeySetup";
 import { BuildProgress } from "./components/BuildProgress";
+import { ChatPanel } from "./components/ChatPanel";
 import { HomepagePreview } from "./components/HomepagePreview";
 import { SettingsModal } from "./components/SettingsModal";
 import { btn, errorBox } from "./components/ui";
@@ -123,6 +124,8 @@ export default function App() {
     );
   }
 
+  const chat = <ChatPanel apiKey={apiKey} model={model} standingInstructions={systemPrompt} docConnected={Boolean(docScriptUrl.trim())} />;
+
   if (!renderedCode) {
     return (
       <div style={{ maxWidth: 560, margin: "14vh auto", padding: 24, fontFamily: "system-ui" }}>
@@ -144,6 +147,7 @@ export default function App() {
             </button>
           )}
         </div>
+        {chat}
       </div>
     );
   }
@@ -249,6 +253,8 @@ export default function App() {
           {notice.message}
         </div>
       )}
+
+      {chat}
 
       {showSettings && (
         <SettingsModal
