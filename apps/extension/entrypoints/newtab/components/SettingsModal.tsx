@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MODEL_CHOICES, normalizeBlockList, type HomepageModel } from "@homepage/agent-core";
-import { DOC_APPS_SCRIPT, looksLikeDocScriptUrl } from "@/lib/watchlist";
+import { docAppsScript, docIdFromLink, looksLikeDocScriptUrl } from "@/lib/watchlist";
 import { looksLikeApiKey, maskApiKey } from "./ApiKeySetup";
 import { btn } from "./ui";
 
@@ -36,8 +36,11 @@ export function SettingsModal({
   const [docUrlDraft, setDocUrlDraft] = useState(docScriptUrl);
   const docUrlInvalid = docUrlDraft.trim() !== "" && !looksLikeDocScriptUrl(docUrlDraft);
   const [copied, setCopied] = useState(false);
+  const [docLink, setDocLink] = useState("");
+  const docId = docIdFromLink(docLink);
   const copyScript = async () => {
-    await navigator.clipboard.writeText(DOC_APPS_SCRIPT);
+    if (!docId) return;
+    await navigator.clipboard.writeText(docAppsScript(docId));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -146,13 +149,28 @@ export function SettingsModal({
           <details style={{ marginTop: 6, color: "#555" }}>
             <summary style={{ cursor: "pointer" }}>One-time setup (2 minutes)</summary>
             <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-              <li>Open your watchlist doc, then Extensions → Apps Script.</li>
               <li>
-                Replace the code there with this script:{" "}
-                <button type="button" onClick={copyScript} style={{ fontSize: 12, padding: "2px 8px", cursor: "pointer" }}>
+                Paste your doc&apos;s link here:
+                <input
+                  type="url"
+                  value={docLink}
+                  onChange={(e) => setDocLink(e.target.value)}
+                  placeholder="https://docs.google.com/document/d/.../edit"
+                  style={{ width: "100%", boxSizing: "border-box", margin: "4px 0", padding: 6, fontSize: 12, borderRadius: 4, border: "1px solid #ddd" }}
+                />
+              </li>
+              <li>
+                Copy the script, made for that doc:{" "}
+                <button
+                  type="button"
+                  onClick={copyScript}
+                  disabled={!docId}
+                  style={{ fontSize: 12, padding: "2px 8px", cursor: docId ? "pointer" : "not-allowed" }}
+                >
                   {copied ? "Copied ✓" : "Copy script"}
                 </button>
               </li>
+              <li>In the doc, open Extensions → Apps Script and replace the code there with it.</li>
               <li>Save, then Deploy → New deployment → type Web app.</li>
               <li>Set Execute as: Me, and Who has access: Anyone. Deploy and allow access when Google asks.</li>
               <li>Copy the Web app URL (ends in /exec) and paste it above.</li>
