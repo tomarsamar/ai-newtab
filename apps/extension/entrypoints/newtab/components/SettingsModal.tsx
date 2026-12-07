@@ -123,7 +123,7 @@ export function SettingsModal({
           Chrome is open between 5am and noon), so your next tab shows a fresh one (uses your API key).
         </p>
         <label style={{ display: "block", marginTop: 16, color: "#333", fontSize: 14 }}>
-          Google Doc (watchlist) script URL
+          Google Doc script URL (watchlist and chat memory)
           <input
             type="url"
             value={docUrlDraft}
@@ -139,7 +139,7 @@ export function SettingsModal({
             "That isn't an Apps Script web app URL. It looks like https://script.google.com/macros/s/…/exec"
           ) : (
             <>
-              Lets &quot;Add to watchlist&quot; write straight into your Google Doc. Google doesn&apos;t allow
+              Lets &quot;Add to watchlist&quot; and the chat&apos;s memory write straight into your Google Doc (memory goes under a &quot;Memory&quot; heading). Google doesn&apos;t allow
               writing to a doc without signing in, even a public one, so a tiny script in the doc does it for you.
             </>
           )}

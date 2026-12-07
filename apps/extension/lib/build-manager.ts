@@ -11,6 +11,7 @@ import {
   type PageMsg,
 } from "./protocol";
 import { KEYS, extensionStore, loadHomepage, loadSettings, saveHomepage } from "./storage";
+import { memoryPromptBlock, syncMemories } from "./memory";
 
 type Port = Parameters<Parameters<typeof browser.runtime.onConnect.addListener>[0]>[0];
 
@@ -147,7 +148,11 @@ export class BuildManager {
     this.controller = new AbortController();
 
     try {
-      const { apiKey, systemPrompt, model } = await loadSettings();
+      const { apiKey, systemPrompt: standing, model } = await loadSettings();
+      // Fold the user's memories (from their Google Doc when connected) into the
+      // standing instructions so each build is personalised by them too.
+      const { items: memories } = await syncMemories();
+      const systemPrompt = [standing.trim(), memoryPromptBlock(memories)].filter(Boolean).join("\n\n");
       if (!apiKey) {
         // Manual builds are gated behind the key-setup screen and auto-builds
         // require a key, so this only happens if the key was removed.
