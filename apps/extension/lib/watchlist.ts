@@ -68,18 +68,77 @@ export function sanitizeItem(raw: unknown): WatchlistItem | null {
   return { title, service: clean(r.service), url, note: clean(r.note) };
 }
 
+/** Readable text of an HTML error page: its title, or the start of its body text. */
+function pageSummary(html: string): string {
+  const title = html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim();
+  const body = html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const detail = body && body !== title ? body.slice(0, 160) : "";
+  return [title, detail].filter(Boolean).join(": ");
+}
+
+const REDEPLOY_HINT =
+  "In the doc's Apps Script: Deploy → Manage deployments → pencil icon → set Who has access to 'Anyone' " +
+  "(not 'Anyone with Google account'), Version 'New version', Deploy, and paste the /exec URL into Settings again.";
+
+/** Turn a failed response into an error that says what to do about it. */
+function explain(res: Response, text: string): Error {
+  const page = pageSummary(text);
+  const seen = page ? ` Google said: "${page}".` : "";
+  let host = "";
+  try {
+    host = new URL(res.url).hostname;
+  } catch {
+    // res.url can be empty for opaque responses.
+  }
+  if (host === "accounts.google.com") {
+    return new Error(`Google asked for a sign-in instead of running the script.${seen} ${REDEPLOY_HINT}`);
+  }
+  if (res.status === 401 || res.status === 403) {
+    return new Error(`Google refused to run the doc script (${res.status}).${seen} ${REDEPLOY_HINT}`);
+  }
+  if (res.status === 404) {
+    return new Error(`No web app at that URL (404). The deployment may have been archived; copy the current /exec URL from Deploy → Manage deployments.`);
+  }
+  if (res.ok) {
+    // 200 with HTML: usually the script threw (Apps Script shows the error as a page).
+    return new Error(`The doc script didn't return JSON.${seen} Check that the whole script was pasted and saved, then deploy a new version.`);
+  }
+  return new Error(`The doc script answered ${res.status}.${seen}`);
+}
+
 async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResult> {
   // The extension's host permissions exempt this from CORS. Apps Script answers
-  // with a redirect to script.googleusercontent.com, which fetch follows.
-  const res = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "omit" });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`The doc script answered ${res.status}.`);
+  // with a 302 to script.googleusercontent.com, which fetch follows as a GET.
+  // First without cookies, which is all an "Anyone" deployment needs and avoids
+  // Google picking the wrong account when several are signed in.
+  let res = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "omit" });
+  let text = await res.text();
+  if (res.status === 401 || res.status === 403 || new URL(res.url || scriptUrl).hostname === "accounts.google.com") {
+    // Refused before doPost ran, so retrying can't write twice. With the
+    // user's own Google sign-in, a deployment limited to their account (or to
+    // signed-in users) still works.
+    const retry = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "include" });
+    const retryText = await retry.text();
+    if (retry.ok && looksLikeJson(retryText)) {
+      res = retry;
+      text = retryText;
+    }
+  }
+  if (!res.ok || !looksLikeJson(text)) throw explain(res, text);
+  return JSON.parse(text) as DocScriptResult;
+}
+
+function looksLikeJson(text: string): boolean {
   try {
-    return JSON.parse(text) as DocScriptResult;
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null;
   } catch {
-    // An HTML page here is almost always a Google sign-in or permission page:
-    // the web app wasn't deployed with "Who has access: Anyone".
-    throw new Error("The doc script didn't return JSON. Redeploy it with 'Who has access: Anyone'.");
+    return false;
   }
 }
 
