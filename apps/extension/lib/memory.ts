@@ -47,7 +47,7 @@ export async function syncMemories(): Promise<{ items: string[]; error?: string;
   if (!url) return { items: await loadMemories(), synced: false };
   try {
     const raw: unknown = failed(await readDoc(url, MEMORY_SECTION)).items;
-    if (!Array.isArray(raw)) throw new Error("Google Doc script returned no items list");
+    if (!Array.isArray(raw)) throw new Error("The Google Doc/Sheet script returned no items list");
     const items = raw.map((x) => clean(String(x))).filter(Boolean);
     await saveMemories(items);
     return { items, synced: true };
