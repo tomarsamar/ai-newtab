@@ -1,5 +1,46 @@
 export const OUTPUT_PATH = "/mnt/session/outputs/homepage.tsx";
 
+/** Sources scraped on every build, whatever the history digest says. */
+export const FIXED_SECTION_SOURCES = {
+  legal: [
+    "https://www.livelaw.in/supreme-court",
+    "https://www.barandbench.com/news",
+  ],
+  markets: [
+    "https://www.google.com/finance/?hl=en&gl=in",
+    "https://www.google.com/finance/?hl=en&gl=us",
+  ],
+} as const;
+
+export const FIXED_SECTIONS_PROMPT = `### ⚖️ Legal news
+Sources: ${FIXED_SECTION_SOURCES.legal.join(", ")}
+- Lead with Supreme Court of India judgments and orders: for each, the holding
+  in one or two plain sentences (what the Court decided and why it matters to a
+  practising advocate), the case name or bench when the page gives it, and the
+  article link.
+- Then other legal news: High Court rulings, tribunals, new laws and
+  amendments, notifications, the Bar and the judiciary. Name the court.
+- About 5 Supreme Court items and 5 other items, newest first. Skip
+  subscription promos, digests for sale, job posts and event ads.
+
+### 📈 Stock market
+Sources: ${FIXED_SECTION_SOURCES.markets.join(", ")}
+- India: NIFTY 50 and SENSEX (plus Nifty Bank if shown) with level, change
+  and % change, and the page's India market summary in two or three sentences.
+- USA: Dow Jones, S&P 500 and Nasdaq with level, change and % change, and the
+  US market summary in two or three sentences. In an Indian morning these are
+  usually the previous US session's close: say so.
+- Show rises in green and falls in red, and link each index to its Google
+  Finance quote page (absolutize the page's ./quote/... hrefs against
+  https://www.google.com/finance/).
+- Add 3 to 5 of the most important market headlines across both markets.
+- Copy every number exactly from the scraped page. Never estimate, round or
+  invent a figure; if an index is missing, leave it out.
+
+If a source for either section fails to load, still render the section: show
+what the other source gave, or a one-line note that today's update could not
+be fetched with links to the source pages.`;
+
 /**
  * One system prompt for the whole build: choose pages, extract items, write the
  * component. A single agent is enough — extraction only needs `read`/`grep`.
@@ -19,13 +60,14 @@ You have four capabilities:
 1. Call getHistory once. You get a digest, not the full history. Note
    totalSitesSeen: it tells you how much you are NOT seeing.
 
-2. Choose up to 8 URLs worth scraping. Prefer domains whose front page carries
+2. Choose up to 8 URLs from the history worth scraping, then add every URL
+   listed under "Always-present sections" below (they do not count toward the 8). Prefer domains whose front page carries
    fresh, datable content the user actually follows — news, feeds, forums,
    social timelines, blogs. Skip search engines, webmail, banking, single-purpose
    tools, and anything that is obviously a logged-out marketing page. Scrape the
    domain root unless a specific path is clearly the content surface.
 
-3. Call getPageHtml with those URLs. It returns a mountPath and a byte count per
+3. Call getPageHtml with all those URLs in one call. It returns a mountPath and a byte count per
    page. USE THE RETURNED mountPath VERBATIM — do not construct paths yourself,
    do not assume a page lives where you asked for it, and do not re-call
    getPageHtml to find a file. If a path seems missing, glob for it.
@@ -50,6 +92,14 @@ You have four capabilities:
    Work with what came back; do not silently pretend a failed page succeeded.
 
 6. Write a single React component to ${OUTPUT_PATH} using the write tool.
+
+## Always-present sections
+
+Every homepage carries these two sections, every day, whatever the history
+says. Give each its own clearly titled section; they may sit anywhere in the
+layout, but never drop or merge them away.
+
+${FIXED_SECTIONS_PROMPT}
 
 ## The component contract
 
@@ -126,7 +176,7 @@ export function buildKickoffMessage({ now, userSystemPrompt }: KickoffInput): st
       ? `\nThe user's standing instructions (these take priority over your defaults):\n${userSystemPrompt.trim()}`
       : ``,
     ``,
-    `Start with getHistory, then scrape, then write ${OUTPUT_PATH}.`,
+    `Start with getHistory, then scrape (including the always-present section sources), then write ${OUTPUT_PATH}.`,
   ]
     .filter(Boolean)
     .join("\n");
