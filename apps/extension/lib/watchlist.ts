@@ -402,19 +402,6 @@ function doPost(e) {
       return reply({ ok: true, duplicate: true });
     }
     var url = String(data.url || '');
-    if (isOneLineTab(sheet)) {
-      // The tab keeps each item in one cell (like the Doc did): add it the same way, title linked.
-      var line = title;
-      if (data.service) line += ' (' + data.service + ')';
-      if (data.note) line += ' - ' + data.note;
-      line += ' [added ' + today() + ']';
-      sheet.appendRow([literal(line)]);
-      if (url) {
-        var cell = sheet.getRange(sheet.getLastRow(), 1);
-        cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(line).setLinkUrl(0, title.length, url).build());
-      }
-      return reply({ ok: true });
-    }
     var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : literal(title);
     sheet.appendRow([titleCell, literal(data.service), literal(data.note), literal(url), today()]);
     return reply({ ok: true });
@@ -519,11 +506,58 @@ function linesOf(tab) {
   return rowsOf(tab).map(function (row) { return lineOf(tab, row); }).filter(function (l) { return l; });
 }
 
-// True when the tab's header row uses only column A (e.g. "Watch list"), not Title/Service/Note/...
-function isOneLineTab(tab) {
-  if (tab.getLastRow() === 0) return false;
-  var head = tab.getRange(1, 1, 1, Math.max(tab.getLastColumn(), 2)).getDisplayValues()[0];
-  return String(head[0]).trim().toLowerCase() !== 'title' && !String(head[1] || '').trim();
+// One-time tidy-up, run by hand from the Apps Script editor (pick migrateWatchlist, press Run).
+// Turns one-cell rows like "Title (Service) - note [added 7 Dec 2026]" (title linked) into
+// Title / Service / Note / Link / Added columns. Rows that already use columns are kept. Safe to run twice.
+function migrateWatchlist() {
+  var tab = getTab('Watchlist', false);
+  if (!tab || tab.getLastRow() === 0) return;
+  var last = tab.getLastRow();
+  var width = Math.max(tab.getLastColumn(), 5);
+  var values = tab.getRange(1, 1, last, width).getDisplayValues();
+  var formulas = tab.getRange(1, 1, last, width).getFormulas();
+  var rich = tab.getRange(1, 1, last, 1).getRichTextValues();
+  var out = [HEADERS.watchlist];
+  for (var i = 1; i < last; i++) { // row 1 is a header either way
+    var a = String(values[i][0]).trim();
+    if (!a) continue;
+    if (String(values[i][1]).trim() || formulas[i][0]) {
+      out.push(values[i].slice(0, 5).map(function (v, k) { return formulas[i][k] || literal(v); }));
+      continue;
+    }
+    var title = '', url = '';
+    var runs = rich[i][0] ? rich[i][0].getRuns() : [];
+    for (var r = 0; r < runs.length; r++) {
+      if (runs[r].getLinkUrl()) { title = runs[r].getText().trim(); url = runs[r].getLinkUrl(); break; }
+    }
+    var rest = a;
+    if (title && a.indexOf(title) === 0) rest = a.slice(title.length);
+    else { var cut = a.indexOf(' ('); title = cut > 0 ? a.slice(0, cut) : a; rest = cut > 0 ? a.slice(cut) : ''; }
+    var parsed = splitRest(rest);
+    var service = parsed.service, note = parsed.note, added = parsed.added;
+    var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : literal(title);
+    out.push([titleCell, literal(service), literal(note), literal(url), literal(added)]);
+  }
+  tab.clearContents();
+  tab.getRange(1, 1, out.length, 5).setValues(out);
+  tab.setFrozenRows(1);
+  tab.getRange(1, 1, 1, 5).setFontWeight('bold');
+}
+
+// " (Service) - note [added 7 Dec 2026]" -> parts. Service may hold its own brackets.
+function splitRest(rest) {
+  var s = rest.trim(), service = '', added = '';
+  var m = s.match(/\\s*\\[added ([^\\]]+)\\]\\s*$/);
+  if (m) { added = m[1]; s = s.slice(0, m.index).trim(); }
+  if (s.charAt(0) === '(') {
+    var depth = 0;
+    for (var i = 0; i < s.length; i++) {
+      if (s.charAt(i) === '(') depth++;
+      else if (s.charAt(i) === ')' && --depth === 0) { service = s.slice(1, i); s = s.slice(i + 1).trim(); break; }
+    }
+  }
+  if (s.charAt(0) === '-') s = s.slice(1).trim();
+  return { service: service, note: s, added: added };
 }
 
 // The sheet's ID: the part of its link between /d/ and /edit.
