@@ -16,7 +16,7 @@ terminal, a zine.
 
 > **Privacy, up front.** To build your homepage, the extension sends a summary of
 > your browsing history (top domains, visit counts, a few page titles) and the
-> cleaned-up HTML of up to 8 pages to the Anthropic API, using your own API key.
+> cleaned-up HTML of up to 12 pages (8 from your history plus the fixed legal-news and stock-market sources) to the Anthropic API, using your own API key.
 > Those pages are loaded in your signed-in browser, so they can include private
 > content. The agent session and every uploaded page are deleted when each build
 > ends. Your API key stays in the extension's local storage. More detail in
@@ -104,7 +104,9 @@ morning, so it never loops.
   costs depends on the model and on how much it reads. Haiku is the cheapest
   choice, and you can turn off automatic rebuilds to build only when you ask.
 - **What it can see.** It ranks the sites in your history and opens up to 8 of
-  them per build. It skips search engines, webmail, banking and logged-out
+  them per build. It also always opens LiveLaw (Supreme Court), Bar & Bench and
+  Google Finance (India and US) for the fixed Legal news and Stock market
+  sections. It skips search engines, webmail, banking and logged-out
   marketing pages. Anything it can't open is reported, not hidden.
 - **Links are real.** Every link on the page comes from a page the agent actually
   read. It's told never to invent a URL.
@@ -116,7 +118,7 @@ morning, so it never loops.
 ## How it works
 
 1. **`getHistory`**: the agent gets a ranked summary of your most-visited domains.
-2. **`getPageHtml`**: it picks up to 8 pages, which the extension opens in a
+2. **`getPageHtml`**: it picks up to 8 pages, plus the fixed legal-news and market sources, which the extension opens in a
    background window, cleans up, and mounts into the agent's sandbox as files.
 3. **`grep` / `read`**: the agent pulls headlines, posts and links out of those
    files inside its sandbox.
