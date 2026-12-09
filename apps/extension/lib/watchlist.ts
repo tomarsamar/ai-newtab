@@ -397,8 +397,8 @@ function doPost(e) {
       return reply({ ok: true, duplicate: true });
     }
     var url = String(data.url || '');
-    var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : title;
-    sheet.appendRow([titleCell, data.service || '', data.note || '', url, today()]);
+    var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : literal(title);
+    sheet.appendRow([titleCell, literal(data.service), literal(data.note), literal(url), today()]);
     return reply({ ok: true });
   }
 
@@ -406,7 +406,7 @@ function doPost(e) {
     var section = String(data.section || '').trim();
     var text = String(data.text || '').trim();
     if (!section || !text) return reply({ ok: false, error: 'section and text are required' });
-    getTab(section, true).appendRow([text, today()]);
+    getTab(section, true).appendRow([literal(text), today()]);
     return reply({ ok: true });
   }
 
@@ -448,15 +448,29 @@ function getTab(section, create) {
   var book = getBook();
   var tabs = book.getSheets();
   for (var i = 0; i < tabs.length; i++) {
-    if (tabs[i].getName().trim().toLowerCase() === section.toLowerCase()) return tabs[i];
+    if (tabs[i].getName().trim().toLowerCase() === section.toLowerCase()) {
+      // An existing but empty tab (e.g. Sheet1 renamed) needs its header, since reads skip row 1.
+      if (create && tabs[i].getLastRow() === 0) addHeader(tabs[i], section);
+      return tabs[i];
+    }
   }
   if (!create) return null;
   var tab = book.insertSheet(section);
+  addHeader(tab, section);
+  return tab;
+}
+
+function addHeader(tab, section) {
   var headers = section.toLowerCase() === 'watchlist' ? HEADERS.watchlist : HEADERS.other;
   tab.appendRow(headers);
   tab.setFrozenRows(1);
   tab.getRange(1, 1, 1, headers.length).setFontWeight('bold');
-  return tab;
+}
+
+// Text that Sheets would read as a formula (=, +, -, @) is stored as literal text.
+function literal(value) {
+  var s = String(value == null ? '' : value);
+  return /^[=+\\-@]/.test(s) ? "'" + s : s;
 }
 
 // Data rows (below the header), as arrays of displayed values.
