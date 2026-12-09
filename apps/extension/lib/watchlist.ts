@@ -394,10 +394,12 @@ function doPost(e) {
     if (!title) return reply({ ok: false, error: 'No title' });
     var sheet = getTab('Watchlist', true);
     var want = title.toLowerCase();
-    // Matches a bare title cell, or a one-line row that starts with the title ("Title (Service) - note").
+    // Matches the title cell exactly, or an unmigrated one-cell row "Title (Service) - note [added ...]".
     if (findRow(sheet, function (row) {
       var a = String(row[0]).trim().toLowerCase();
-      return a === want || a.indexOf(want + ' ') === 0;
+      if (a === want) return true;
+      if (String(row[1] || '').trim() || a.indexOf(want) !== 0) return false;
+      return /^ (\\(|- |\\[added )/.test(a.slice(want.length));
     }) > 0) {
       return reply({ ok: true, duplicate: true });
     }
