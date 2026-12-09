@@ -10,7 +10,19 @@ export const FIXED_SECTION_SOURCES = {
     "https://www.google.com/finance/?hl=en&gl=in",
     "https://www.google.com/finance/?hl=en&gl=us",
   ],
+  /** Daily price tables (plain HTML) for the 7-day sparklines. */
+  marketHistory: {
+    "NIFTY 50": "https://finance.yahoo.com/quote/%5ENSEI/history/",
+    SENSEX: "https://finance.yahoo.com/quote/%5EBSESN/history/",
+    "Dow Jones": "https://finance.yahoo.com/quote/%5EDJI/history/",
+    "S&P 500": "https://finance.yahoo.com/quote/%5EGSPC/history/",
+    Nasdaq: "https://finance.yahoo.com/quote/%5EIXIC/history/",
+  },
 } as const;
+
+const marketHistoryLines = Object.entries(FIXED_SECTION_SOURCES.marketHistory)
+  .map(([name, url]) => `  - ${name}: ${url}`)
+  .join("\n");
 
 export const FIXED_SECTIONS_PROMPT = `### ⚖️ Legal news
 Sources: ${FIXED_SECTION_SOURCES.legal.join(", ")}
@@ -24,7 +36,8 @@ Sources: ${FIXED_SECTION_SOURCES.legal.join(", ")}
   subscription promos, digests for sale, job posts and event ads.
 
 ### 📈 Stock market
-Sources: ${FIXED_SECTION_SOURCES.markets.join(", ")}
+Sources: ${FIXED_SECTION_SOURCES.markets.join(", ")}, plus the five daily
+price tables listed below
 - India: NIFTY 50 and SENSEX (plus Nifty Bank if shown) with level, change
   and % change, and the page's India market summary in two or three sentences.
 - USA: Dow Jones, S&P 500 and Nasdaq with level, change and % change, and the
@@ -33,6 +46,17 @@ Sources: ${FIXED_SECTION_SOURCES.markets.join(", ")}
 - Show rises in green and falls in red, and link each index to its Google
   Finance quote page (absolutize the page's ./quote/... hrefs against
   https://www.google.com/finance/).
+- Beside each of those five indices, draw a small 7-day graph (a sparkline,
+  about 120x36, inline SVG polyline, no library). Daily price tables, newest
+  row first:
+${marketHistoryLines}
+  Take the Close column of the 7 most recent trading days (skip dividend or
+  split rows), oldest on the left. Colour the line green if the last close is
+  above the first, red if below, and label it "7D" with the % change from
+  the first to the last of those closes. Give the SVG a <title> listing the
+  dates and closes so hovering shows the numbers. If an index's table did not
+  load or has fewer than 2 rows, leave its graph out; never draw a made-up
+  line.
 - Add 3 to 5 of the most important market headlines across both markets.
 - Copy every number exactly from the scraped page. Never estimate, round or
   invent a figure; if an index is missing, leave it out.
@@ -61,7 +85,8 @@ You have four capabilities:
    totalSitesSeen: it tells you how much you are NOT seeing.
 
 2. Choose up to 8 URLs from the history worth scraping, then add every URL
-   listed under "Always-present sections" below (they do not count toward the 8). Prefer domains whose front page carries
+   listed under "Always-present sections" below, including the five daily price
+   tables (they do not count toward the 8). Prefer domains whose front page carries
    fresh, datable content the user actually follows — news, feeds, forums,
    social timelines, blogs. Skip search engines, webmail, banking, single-purpose
    tools, and anything that is obviously a logged-out marketing page. Scrape the
