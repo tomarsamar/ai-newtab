@@ -16,7 +16,7 @@ terminal, a zine.
 
 > **Privacy, up front.** To build your homepage, the extension sends a summary of
 > your browsing history (top domains, visit counts, a few page titles) and the
-> cleaned-up HTML of up to 12 pages (8 from your history plus the fixed legal-news and stock-market sources) to the Anthropic API, using your own API key.
+> cleaned-up HTML of up to 17 pages (8 from your history plus the fixed legal-news and stock-market sources) to the Anthropic API, using your own API key.
 > Those pages are loaded in your signed-in browser, so they can include private
 > content. The agent session and every uploaded page are deleted when each build
 > ends. Your API key stays in the extension's local storage. More detail in
@@ -106,7 +106,7 @@ morning, so it never loops.
 - **What it can see.** It ranks the sites in your history and opens up to 8 of
   them per build. It also always opens LiveLaw (Supreme Court), Bar & Bench and
   Google Finance (India and US) for the fixed Legal news and Stock market
-  sections. It skips search engines, webmail, banking and logged-out
+  sections, and Yahoo Finance's daily price tables for the 7-day index graphs. It skips search engines, webmail, banking and logged-out
   marketing pages. Anything it can't open is reported, not hidden.
 - **Links are real.** Every link on the page comes from a page the agent actually
   read. It's told never to invent a URL.
