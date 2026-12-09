@@ -154,7 +154,7 @@ function useWatchlistBridge(
         if (!docScriptUrl) {
           result = { ok: false, error: "not-configured" };
           if (data.action === "add") {
-            onNotice?.("Watchlist saving isn't set up yet. Open Settings → Google Doc to connect it.", "error");
+            onNotice?.("Watchlist saving isn't set up yet. Open Settings → Google Doc or Sheet to connect it.", "error");
           }
         } else if (data.action === "add") {
           const item = sanitizeItem(data.item);

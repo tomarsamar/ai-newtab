@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MODEL_CHOICES, normalizeBlockList, type HomepageModel } from "@homepage/agent-core";
-import { docAppsScript, docIdFromLink, looksLikeDocScriptUrl, readDoc } from "@/lib/watchlist";
+import { appsScriptForLink, looksLikeDocScriptUrl, readDoc } from "@/lib/watchlist";
 import { looksLikeApiKey, maskApiKey } from "./ApiKeySetup";
 import { btn } from "./ui";
 
@@ -42,7 +42,7 @@ export function SettingsModal({
       const result = await readDoc(docUrlDraft.trim());
       setDocTest(
         result.ok
-          ? { state: "ok", message: `Connected. The doc has ${result.items?.length ?? 0} non-empty lines.` }
+          ? { state: "ok", message: `Connected. It read ${result.items?.length ?? 0} non-empty lines.` }
           : { state: "error", message: result.error ?? "The script answered but reported an error." },
       );
     } catch (error) {
@@ -51,10 +51,11 @@ export function SettingsModal({
   };
   const [copied, setCopied] = useState(false);
   const [docLink, setDocLink] = useState("");
-  const docId = docIdFromLink(docLink);
+  const linked = appsScriptForLink(docLink);
+  const fileWord = linked?.kind === "sheet" ? "sheet" : "doc";
   const copyScript = async () => {
-    if (!docId) return;
-    await navigator.clipboard.writeText(docAppsScript(docId));
+    if (!linked) return;
+    await navigator.clipboard.writeText(linked.script);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -140,7 +141,7 @@ export function SettingsModal({
           Chrome is open between 5am and noon), so your next tab shows a fresh one (uses your API key).
         </p>
         <label style={{ display: "block", marginTop: 16, color: "#333", fontSize: 14 }}>
-          Google Doc script URL (watchlist and chat memory)
+          Google Doc or Sheet script URL (watchlist and chat memory)
           <input
             type="url"
             value={docUrlDraft}
@@ -185,35 +186,41 @@ export function SettingsModal({
             "That isn't an Apps Script web app URL. It looks like https://script.google.com/macros/s/…/exec"
           ) : (
             <>
-              Lets &quot;Add to watchlist&quot; and the chat&apos;s memory write straight into your Google Doc (memory goes under a &quot;Memory&quot; heading). Google doesn&apos;t allow
-              writing to a doc without signing in, even a public one, so a tiny script in the doc does it for you.
+              Lets &quot;Add to watchlist&quot; and the chat&apos;s memory write straight into your Google Doc or Sheet. In a Doc they go under
+              &quot;Watchlist&quot; and &quot;Memory&quot; headings; in a Sheet, into &quot;Watchlist&quot; and &quot;Memory&quot; tabs (created for you).
+              Google doesn&apos;t allow writing without signing in, even to a public file, so a tiny script in the file does it for you.
             </>
           )}
           <details style={{ marginTop: 6, color: "#555" }}>
             <summary style={{ cursor: "pointer" }}>One-time setup (2 minutes)</summary>
             <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               <li>
-                Paste your doc&apos;s link here:
+                Paste your Google Doc or Sheet link here:
                 <input
                   type="url"
                   value={docLink}
                   onChange={(e) => setDocLink(e.target.value)}
-                  placeholder="https://docs.google.com/document/d/.../edit"
+                  placeholder="https://docs.google.com/spreadsheets/d/.../edit"
                   style={{ width: "100%", boxSizing: "border-box", margin: "4px 0", padding: 6, fontSize: 12, borderRadius: 4, border: "1px solid #ddd" }}
                 />
               </li>
               <li>
-                Copy the script, made for that doc:{" "}
+                Copy the script, made for that {fileWord}:{" "}
                 <button
                   type="button"
                   onClick={copyScript}
-                  disabled={!docId}
-                  style={{ fontSize: 12, padding: "2px 8px", cursor: docId ? "pointer" : "not-allowed" }}
+                  disabled={!linked}
+                  style={{ fontSize: 12, padding: "2px 8px", cursor: linked ? "pointer" : "not-allowed" }}
                 >
                   {copied ? "Copied ✓" : "Copy script"}
                 </button>
               </li>
-              <li>In the doc, open Extensions → Apps Script and replace the code there with it.</li>
+              {docLink.trim() !== "" && !linked && (
+                <li style={{ color: "#c0392b", listStyle: "none" }}>
+                  That isn&apos;t a Google Doc or Sheet link. It looks like https://docs.google.com/spreadsheets/d/…/edit
+                </li>
+              )}
+              <li>In the {fileWord}, open Extensions → Apps Script and replace the code there with it.</li>
               <li>
                 Save, pick <b>doGet</b> in the function menu and press Run once. Allow access when Google asks (if it
                 says the app isn&apos;t verified: Advanced → Go to the project). Skipping this leaves the web app answering

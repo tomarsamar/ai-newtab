@@ -1,6 +1,6 @@
 /**
- * Writing to (and reading) the user's Google Doc: the watchlist, and any other
- * named section of it.
+ * Writing to (and reading) the user's Google Doc or Sheet: the watchlist, and
+ * any other named section of it (a heading in a Doc, a tab in a Sheet).
  *
  * The Google Docs API has no anonymous write, even for a doc shared as
  * "anyone with the link can edit": every write needs an OAuth token, and
@@ -82,7 +82,7 @@ function pageSummary(html: string): string {
 }
 
 const REDEPLOY_HINT =
-  "In the doc's Apps Script: Deploy → Manage deployments → pencil icon → set Who has access to 'Anyone' " +
+  "In the Apps Script of your doc or sheet: Deploy → Manage deployments → pencil icon → set Who has access to 'Anyone' " +
   "(not 'Anyone with Google account'), Version 'New version', Deploy, and paste the /exec URL into Settings again.";
 
 /** Google's Drive "Access denied / You need access" page: an unauthorized script, or an ID it can't open. */
@@ -185,15 +185,39 @@ export function readDoc(scriptUrl: string, section?: string): Promise<DocScriptR
   return call(url, { method: "GET" });
 }
 
-/** The ID in a Google Doc link (docs.google.com/document/d/<id>/...), or null. */
+export type GoogleFileKind = "doc" | "sheet";
+
+/**
+ * The kind and ID of a Google Doc (docs.google.com/document/d/<id>/...) or
+ * Sheet (docs.google.com/spreadsheets/d/<id>/...) link, or null.
+ */
+export function googleFileFromLink(link: string): { kind: GoogleFileKind; id: string } | null {
+  const match = link.trim().match(/\/(document|spreadsheets)\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
+  if (!match) return null;
+  return { kind: match[1] === "spreadsheets" ? "sheet" : "doc", id: match[2] };
+}
+
+/** The ID in a Google Doc link, or null (Sheets links return null; see googleFileFromLink). */
 export function docIdFromLink(link: string): string | null {
-  const match = link.trim().match(/\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
-  return match ? match[1] : null;
+  const file = googleFileFromLink(link);
+  return file?.kind === "doc" ? file.id : null;
 }
 
 /** The script for the user to paste, with their doc's ID filled in. */
 export function docAppsScript(docId: string): string {
   return DOC_APPS_SCRIPT.replace("__DOC_ID__", docId);
+}
+
+/** The script for a Google Sheet, with its ID filled in. Same web-app protocol as the doc script. */
+export function sheetAppsScript(sheetId: string): string {
+  return SHEET_APPS_SCRIPT.replace("__SHEET_ID__", sheetId);
+}
+
+/** The script to paste for a Doc or Sheet link, or null if the link is neither. */
+export function appsScriptForLink(link: string): { kind: GoogleFileKind; script: string } | null {
+  const file = googleFileFromLink(link);
+  if (!file) return null;
+  return { kind: file.kind, script: file.kind === "sheet" ? sheetAppsScript(file.id) : docAppsScript(file.id) };
 }
 
 /** What the user pastes into the doc's Apps Script editor (see docAppsScript). */
@@ -337,6 +361,156 @@ function hasTitle(body, title) {
     if (text === want || text.indexOf(want + ' ') === 0) return true;
   }
   return false;
+}
+
+function today() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd MMM yyyy');
+}
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+`;
+
+/**
+ * What the user pastes into a Google Sheet's Apps Script editor (see sheetAppsScript).
+ * Each section is a tab: "Watchlist" (Title, Service, Note, Link, Added) and
+ * "Memory" (Memory, Added). Tabs are created on first write.
+ */
+export const SHEET_APPS_SCRIPT = `// AI Homepage sheet writer. Paste into Extensions > Apps Script of your Google Sheet,
+// then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+// Each section is its own tab: "Watchlist" and "Memory". Tabs are created on first write.
+
+var HEADERS = {
+  watchlist: ['Title', 'Service', 'Note', 'Link', 'Added'],
+  other: ['Text', 'Added']
+};
+
+function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+
+  if (data.action === 'addWatchlist') {
+    var title = String(data.title || '').trim();
+    if (!title) return reply({ ok: false, error: 'No title' });
+    var sheet = getTab('Watchlist', true);
+    if (findRow(sheet, function (row) { return String(row[0]).trim().toLowerCase() === title.toLowerCase(); }) > 0) {
+      return reply({ ok: true, duplicate: true });
+    }
+    var url = String(data.url || '');
+    var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : literal(title);
+    sheet.appendRow([titleCell, literal(data.service), literal(data.note), literal(url), today()]);
+    return reply({ ok: true });
+  }
+
+  if (data.action === 'append') {
+    var section = String(data.section || '').trim();
+    var text = String(data.text || '').trim();
+    if (!section || !text) return reply({ ok: false, error: 'section and text are required' });
+    getTab(section, true).appendRow([literal(text), today()]);
+    return reply({ ok: true });
+  }
+
+  if (data.action === 'remove') {
+    var tab = getTab(String(data.section || '').trim(), false);
+    var want = String(data.text || '').trim();
+    var removed = false;
+    if (tab && want) {
+      var r = findRow(tab, function (row) { return lineOf(tab, row) === want || String(row[0]).trim() === want; });
+      if (r > 0) { tab.deleteRow(r); removed = true; }
+    }
+    return reply({ ok: true, removed: removed });
+  }
+
+  return reply({ ok: false, error: 'Unknown action' });
+}
+
+// ?section=Name returns that tab's rows, one line each; no parameter returns every tab.
+function doGet(e) {
+  var section = e && e.parameter && e.parameter.section ? String(e.parameter.section).trim() : '';
+  if (section) {
+    var tab = getTab(section, false);
+    return reply({ ok: true, items: tab ? linesOf(tab) : [] });
+  }
+  var items = [];
+  var parts = [];
+  getBook().getSheets().forEach(function (tab) {
+    var lines = linesOf(tab);
+    parts.push(tab.getName() + '\\n' + lines.join('\\n'));
+    items.push(tab.getName());
+    items = items.concat(lines);
+  });
+  return reply({ ok: true, text: parts.join('\\n\\n'), items: items });
+}
+
+// The tab named section (case-insensitive), created with a header row when create is true.
+function getTab(section, create) {
+  if (!section) return null;
+  var book = getBook();
+  var tabs = book.getSheets();
+  for (var i = 0; i < tabs.length; i++) {
+    if (tabs[i].getName().trim().toLowerCase() === section.toLowerCase()) {
+      // An existing but empty tab (e.g. Sheet1 renamed) needs its header, since reads skip row 1.
+      if (create && tabs[i].getLastRow() === 0) addHeader(tabs[i], section);
+      return tabs[i];
+    }
+  }
+  if (!create) return null;
+  var tab = book.insertSheet(section);
+  addHeader(tab, section);
+  return tab;
+}
+
+function addHeader(tab, section) {
+  var headers = section.toLowerCase() === 'watchlist' ? HEADERS.watchlist : HEADERS.other;
+  tab.appendRow(headers);
+  tab.setFrozenRows(1);
+  tab.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+}
+
+// Text that Sheets would read as a formula (=, +, -, @) is stored as literal text.
+function literal(value) {
+  var s = String(value == null ? '' : value);
+  return /^[=+\\-@]/.test(s) ? "'" + s : s;
+}
+
+// Data rows (below the header), as arrays of displayed values.
+function rowsOf(tab) {
+  var last = tab.getLastRow();
+  if (last < 2) return [];
+  return tab.getRange(2, 1, last - 1, Math.max(tab.getLastColumn(), 1)).getDisplayValues();
+}
+
+// 1-based sheet row of the first data row that matches, or -1.
+function findRow(tab, test) {
+  var rows = rowsOf(tab);
+  for (var i = 0; i < rows.length; i++) if (test(rows[i])) return i + 2;
+  return -1;
+}
+
+// A row as one line: the watchlist reads like "Title (Service) - Note", other tabs show the first column.
+function lineOf(tab, row) {
+  if (tab.getName().trim().toLowerCase() !== 'watchlist') return String(row[0] || '').trim();
+  var line = String(row[0] || '').trim();
+  if (!line) return '';
+  if (row[1]) line += ' (' + String(row[1]).trim() + ')';
+  if (row[2]) line += ' - ' + String(row[2]).trim();
+  return line;
+}
+
+function linesOf(tab) {
+  return rowsOf(tab).map(function (row) { return lineOf(tab, row); }).filter(function (l) { return l; });
+}
+
+// The sheet's ID: the part of its link between /d/ and /edit.
+var SHEET_ID = '__SHEET_ID__';
+
+// A bound script's web app may not have an "active" spreadsheet, so fall back to the ID.
+function getBook() {
+  try {
+    var active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+  } catch (err) {}
+  return SpreadsheetApp.openById(SHEET_ID);
 }
 
 function today() {
