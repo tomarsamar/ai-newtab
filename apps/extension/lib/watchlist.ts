@@ -393,10 +393,28 @@ function doPost(e) {
     var title = String(data.title || '').trim();
     if (!title) return reply({ ok: false, error: 'No title' });
     var sheet = getTab('Watchlist', true);
-    if (findRow(sheet, function (row) { return String(row[0]).trim().toLowerCase() === title.toLowerCase(); }) > 0) {
+    var want = title.toLowerCase();
+    // Matches a bare title cell, or a one-line row that starts with the title ("Title (Service) - note").
+    if (findRow(sheet, function (row) {
+      var a = String(row[0]).trim().toLowerCase();
+      return a === want || a.indexOf(want + ' ') === 0;
+    }) > 0) {
       return reply({ ok: true, duplicate: true });
     }
     var url = String(data.url || '');
+    if (isOneLineTab(sheet)) {
+      // The tab keeps each item in one cell (like the Doc did): add it the same way, title linked.
+      var line = title;
+      if (data.service) line += ' (' + data.service + ')';
+      if (data.note) line += ' - ' + data.note;
+      line += ' [added ' + today() + ']';
+      sheet.appendRow([literal(line)]);
+      if (url) {
+        var cell = sheet.getRange(sheet.getLastRow(), 1);
+        cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(line).setLinkUrl(0, title.length, url).build());
+      }
+      return reply({ ok: true });
+    }
     var titleCell = url ? '=HYPERLINK("' + url.replace(/"/g, '%22') + '","' + title.replace(/"/g, '""') + '")' : literal(title);
     sheet.appendRow([titleCell, literal(data.service), literal(data.note), literal(url), today()]);
     return reply({ ok: true });
@@ -499,6 +517,13 @@ function lineOf(tab, row) {
 
 function linesOf(tab) {
   return rowsOf(tab).map(function (row) { return lineOf(tab, row); }).filter(function (l) { return l; });
+}
+
+// True when the tab's header row uses only column A (e.g. "Watch list"), not Title/Service/Note/...
+function isOneLineTab(tab) {
+  if (tab.getLastRow() === 0) return false;
+  var head = tab.getRange(1, 1, 1, Math.max(tab.getLastColumn(), 2)).getDisplayValues()[0];
+  return String(head[0]).trim().toLowerCase() !== 'title' && !String(head[1] || '').trim();
 }
 
 // The sheet's ID: the part of its link between /d/ and /edit.
