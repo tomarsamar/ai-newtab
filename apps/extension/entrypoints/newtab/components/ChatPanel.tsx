@@ -171,8 +171,8 @@ export function ChatPanel({
         <div style={{ padding: "10px 14px", borderBottom: "1px solid #eee", background: "#fafafa", maxHeight: "40vh", overflowY: "auto" }}>
           <div style={small}>
             {docConnected
-              ? "Saved to the Memory section of your Google Doc. Edits you make in the doc show up here."
-              : "Saved in this browser. Connect your Google Doc in Settings to keep it there too."}{" "}
+              ? "Saved to the Memory section (or tab) of your Google Doc or Sheet. Edits you make there show up here."
+              : "Saved in this browser. Connect your Google Doc or Sheet in Settings to keep it there too."}{" "}
             The daily build reads these too.
           </div>
           {memories.length === 0 && <div style={{ ...small, marginTop: 8 }}>Nothing yet. Tell the chat “remember that…”.</div>}
