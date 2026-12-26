@@ -42,7 +42,7 @@ export function ChatPanel({
     if (!open) return;
     void syncMemories().then((r) => {
       setMemories(r.items);
-      setMemoryNote(r.error ? `Couldn't read the Google Doc (${r.error}); showing the copy in this browser.` : null);
+      setMemoryNote(r.error ? `Couldn't read your saved memories (${r.error}); showing the copy in this browser.` : null);
     });
   }, [open, docConnected]);
 
@@ -105,7 +105,7 @@ export function ChatPanel({
   async function forget(text: string) {
     const r = await removeMemory(text);
     setMemories(r.items);
-    setMemoryNote(r.error ? `Removed here, but the Google Doc wasn't updated: ${r.error}` : null);
+    setMemoryNote(r.error ? `Removed here, but the saved copy wasn't updated: ${r.error}` : null);
   }
 
   if (!open) {
@@ -171,8 +171,8 @@ export function ChatPanel({
         <div style={{ padding: "10px 14px", borderBottom: "1px solid #eee", background: "#fafafa", maxHeight: "40vh", overflowY: "auto" }}>
           <div style={small}>
             {docConnected
-              ? "Saved to the Memory section (or tab) of your Google Doc or Sheet. Edits you make there show up here."
-              : "Saved in this browser. Connect your Google Doc or Sheet in Settings to keep it there too."}{" "}
+              ? "Saved to Memory on your watchlist server (or Google Doc/Sheet). Edits made there show up here."
+              : "Saved in this browser. Add your watchlist address in Settings to keep it there too."}{" "}
             The daily build reads these too.
           </div>
           {memories.length === 0 && <div style={{ ...small, marginTop: 8 }}>Nothing yet. Tell the chat “remember that…”.</div>}

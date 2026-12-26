@@ -141,7 +141,7 @@ export function SettingsModal({
           Chrome is open between 5am and noon), so your next tab shows a fresh one (uses your API key).
         </p>
         <label style={{ display: "block", marginTop: 16, color: "#333", fontSize: 14 }}>
-          Google Doc or Sheet script URL (watchlist and chat memory)
+          Watchlist and memory address (your server, or a Google Doc/Sheet script)
           <input
             type="url"
             value={docUrlDraft}
@@ -149,7 +149,7 @@ export function SettingsModal({
               setDocUrlDraft(e.target.value);
               setDocTest(null);
             }}
-            placeholder="https://script.google.com/macros/s/.../exec"
+            placeholder="https://your-server/homepage/KEY  or  https://script.google.com/macros/s/.../exec"
             autoComplete="off"
             aria-describedby="doc-script-help"
             style={{ width: "100%", boxSizing: "border-box", marginTop: 8, padding: 10, fontSize: 14, borderRadius: 4, border: `1px solid ${docUrlInvalid ? "#c0392b" : "#ddd"}`, fontFamily: "ui-monospace, monospace" }}
@@ -183,16 +183,15 @@ export function SettingsModal({
         )}
         <div id="doc-script-help" style={{ color: docUrlInvalid ? "#c0392b" : "#888", fontSize: 12, margin: "6px 0 0", lineHeight: 1.5 }}>
           {docUrlInvalid ? (
-            "That isn't an Apps Script web app URL. It looks like https://script.google.com/macros/s/…/exec"
+            "That isn't a full https address. Paste it as it is, starting with https:// (no ?… at the end)."
           ) : (
             <>
-              Lets &quot;Add to watchlist&quot; and the chat&apos;s memory write straight into your Google Doc or Sheet. In a Doc they go under
-              &quot;Watchlist&quot; and &quot;Memory&quot; headings; in a Sheet, into &quot;Watchlist&quot; and &quot;Memory&quot; tabs (created for you).
-              Google doesn&apos;t allow writing without signing in, even to a public file, so a tiny script in the file does it for you.
+              Where &quot;Add to watchlist&quot; and the chat&apos;s memory are saved. Paste your own server&apos;s homepage address (the key in it
+              stays in this browser only; don&apos;t share it), or the address of a tiny script in a Google Doc or Sheet (setup below).
             </>
           )}
           <details style={{ marginTop: 6, color: "#555" }}>
-            <summary style={{ cursor: "pointer" }}>One-time setup (2 minutes)</summary>
+            <summary style={{ cursor: "pointer" }}>Using a Google Doc or Sheet instead: one-time setup (2 minutes)</summary>
             <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               <li>
                 Paste your Google Doc or Sheet link here:
