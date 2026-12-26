@@ -36,7 +36,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "remember",
     description:
-      "Save one durable fact about the user to their persistent memory (a Google Doc they can also edit). " +
+      "Save one durable fact about the user to their persistent memory (a list they can also edit). " +
       "Use it when the user asks you to remember something, or states a lasting preference, routine, or fact " +
       "about themselves that would help future chats and their daily homepage. Write it as a short, " +
       "self-contained sentence in the third person (e.g. 'Plays tennis three times a week'). " +
@@ -173,13 +173,13 @@ export async function sendChat(opts: SendOptions): Promise<{ text: string; notes
         results.push({
           type: "tool_result",
           tool_use_id: block.id,
-          content: r.error ? `Saved locally, but the Google Doc write failed: ${r.error}` : "Saved.",
+          content: r.error ? `Saved locally, but saving to the watchlist store failed: ${r.error}` : "Saved.",
         });
       } else if (block.name === "forget") {
         const r = await removeMemory(fact);
         memories = r.items;
         if (r.removed) {
-          const note = `Forgot: ${fact}${r.error ? ` (the Google Doc wasn't updated: ${r.error})` : ""}`;
+          const note = `Forgot: ${fact}${r.error ? ` (the watchlist store wasn't updated: ${r.error})` : ""}`;
           notes.push(note);
           opts.onMemoryChange(memories, note);
         }

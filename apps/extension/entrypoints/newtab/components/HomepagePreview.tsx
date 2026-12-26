@@ -154,7 +154,7 @@ function useWatchlistBridge(
         if (!docScriptUrl) {
           result = { ok: false, error: "not-configured" };
           if (data.action === "add") {
-            onNotice?.("Watchlist saving isn't set up yet. Open Settings → Google Doc or Sheet to connect it.", "error");
+            onNotice?.("Watchlist saving isn't set up yet. Open Settings and add your watchlist address.", "error");
           }
         } else if (data.action === "add") {
           const item = sanitizeItem(data.item);
@@ -164,7 +164,7 @@ function useWatchlistBridge(
             result = await addToWatchlist(docScriptUrl, item);
             if (result.ok) {
               onNotice?.(
-                result.duplicate ? `"${item.title}" is already in your watchlist.` : `Added "${item.title}" to your watchlist doc.`,
+                result.duplicate ? `"${item.title}" is already in your watchlist.` : `Added "${item.title}" to your watchlist.`,
                 "ok",
               );
             } else {

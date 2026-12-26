@@ -39,9 +39,23 @@ export const WATCHLIST_SECTION = "Watchlist";
 
 const MAX_FIELD = 500;
 
-/** The deployment URL Apps Script gives a web app: https://script.google.com/macros/s/<id>/exec */
+/**
+ * Any https address that speaks the protocol below: an Apps Script web app
+ * (https://script.google.com/macros/s/<id>/exec) or the user's own server,
+ * whose secret key can be part of the path.
+ */
 export function looksLikeDocScriptUrl(value: string): boolean {
-  return /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec\/?$/.test(value.trim());
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && url.hostname.includes(".") && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the address is a Google Apps Script web app (its errors get Google-specific advice). */
+export function isAppsScriptUrl(value: string): boolean {
+  return hostOf(value.trim()) === "script.google.com";
 }
 
 function clean(value: unknown, max = MAX_FIELD): string | undefined {
@@ -105,7 +119,8 @@ function hostOf(url: string): string {
 }
 
 /** Turn a failed response into an error that says what to do about it. */
-function explain(res: Response, text: string): string {
+function explain(res: Response, text: string, scriptUrl: string): string {
+  if (!isAppsScriptUrl(scriptUrl)) return explainServer(res, text);
   const page = pageSummary(text);
   const seen = page ? ` Google said: "${page}".` : "";
   const host = hostOf(res.url);
@@ -126,6 +141,16 @@ function explain(res: Response, text: string): string {
   return `The doc script answered ${res.status}.${seen}`;
 }
 
+/** The same for the user's own server: no Google advice, and never the address (it holds the key). */
+function explainServer(res: Response, text: string): string {
+  const page = pageSummary(text);
+  const seen = page ? ` It said: "${page.slice(0, 200)}".` : "";
+  if (res.status === 404) return "The server answered 404: the address or the key in it is wrong. Paste the full address again.";
+  if (res.status === 401 || res.status === 403) return `The server refused the request (${res.status}). Check the key in the address.${seen}`;
+  if (res.ok) return `The server's reply wasn't JSON.${seen} Check that the address is the homepage one.`;
+  return `The server answered ${res.status}.${seen}`;
+}
+
 async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResult> {
   // The extension's host permissions exempt this from CORS. Apps Script answers
   // with a 302 to script.googleusercontent.com, which fetch follows as a GET.
@@ -134,7 +159,8 @@ async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResu
   const res = await fetch(scriptUrl, { ...init, redirect: "follow", credentials: "omit" });
   const text = await res.text();
   if (res.ok && looksLikeJson(text)) return JSON.parse(text) as DocScriptResult;
-  if (!isAccessFailure(res)) throw new Error(explain(res, text));
+  // Only Google's sign-in can help: never send the browser's cookies to another server.
+  if (!isAppsScriptUrl(scriptUrl) || !isAccessFailure(res)) throw new Error(explain(res, text, scriptUrl));
 
   // Refused before doPost ran, so retrying can't write twice. With the user's
   // own Google sign-in, a deployment limited to their account still works.
@@ -142,8 +168,8 @@ async function call(scriptUrl: string, init: RequestInit): Promise<DocScriptResu
   const retryText = await retry.text();
   if (retry.ok && looksLikeJson(retryText)) return JSON.parse(retryText) as DocScriptResult;
   // Signed in, Google got further (e.g. the script itself failed): that's the error to show.
-  if (!isAccessFailure(retry)) throw new Error(explain(retry, retryText));
-  throw new Error(`${explain(res, text)} (It failed with your Google sign-in too.)`);
+  if (!isAccessFailure(retry)) throw new Error(explain(retry, retryText, scriptUrl));
+  throw new Error(`${explain(res, text, scriptUrl)} (It failed with your Google sign-in too.)`);
 }
 
 function looksLikeJson(text: string): boolean {
